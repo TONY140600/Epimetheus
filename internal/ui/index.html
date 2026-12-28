@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Epimetheus Inspector</title>
+<style>
+:root{--bg:#fafafa;--fg:#16181d;--mut:#6b7280;--card:#fff;--bd:#e5e7eb;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--acc:#4f46e5;--code:#f3f4f6}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--fg:#e6e8ee;--mut:#9aa3b2;--card:#171a21;--bd:#2a2f3a;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--acc:#818cf8;--code:#1e222b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif;display:flex;height:100vh}
+aside{width:300px;border-right:1px solid var(--bd);overflow:auto;padding:12px}main{flex:1;overflow:auto;padding:16px 20px}
+h1{font-size:16px;margin:0 0 10px}h2{font-size:14px;margin:18px 0 8px}
+.run{padding:8px;border:1px solid var(--bd);border-radius:8px;margin-bottom:8px;background:var(--card);cursor:pointer}.run.sel{border-color:var(--acc)}
+.mut{color:var(--mut);font-size:12px}.tag{display:inline-block;padding:1px 6px;border-radius:6px;font-size:11px;border:1px solid var(--bd);margin-right:4px}
+.READ_ONLY{color:var(--ok)}.REVERSIBLE_WRITE{color:var(--acc)}.DESTRUCTIVE_WRITE{color:var(--bad)}.IRREVERSIBLE{color:var(--warn)}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--bd);border-radius:8px;overflow:hidden}
+td,th{padding:5px 8px;border-bottom:1px solid var(--bd);text-align:left;font-size:13px;white-space:nowrap}tr.ev{cursor:pointer}tr.ev:hover{background:var(--code)}
+td.path{white-space:normal;word-break:break-all;font-family:ui-monospace,monospace;font-size:12px}
+button{font:inherit;padding:4px 10px;border-radius:6px;border:1px solid var(--bd);background:var(--card);color:var(--fg);cursor:pointer}
+button.p{background:var(--acc);color:#fff;border-color:var(--acc)}button.d{color:var(--bad)}
+.appr{border:1px solid var(--warn);background:var(--card);padding:10px;border-radius:8px;margin-bottom:10px}
+pre{background:var(--code);padding:8px;border-radius:6px;overflow:auto;max-height:260px;font-size:12px;margin:4px 0}
+.hl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.err{color:var(--bad)}
+.sw{width:42px;height:24px;border-radius:12px;padding:2px;background:var(--bd);flex:none}.sw i{display:block;width:18px;height:18px;border-radius:50%;background:#fff}.sw[aria-checked=true]{background:var(--ok)}.sw[aria-checked=true] i{margin-left:18px}.sw:disabled{opacity:.4;cursor:default}
+.rule{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--bd);background:var(--card);border-radius:8px;padding:10px;margin-bottom:8px}.rule>div{flex:1;min-width:0}.rule code{font-size:12px;word-break:break-all}
+dialog{border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--fg);max-width:440px}dialog::backdrop{background:#0008}input{font:inherit;width:100%;padding:6px;margin:4px 0 10px;border-radius:6px;border:1px solid var(--bd);background:var(--bg);color:var(--fg)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:10px;align-items:start}.graph{display:flex}.graph>div{flex:1;min-width:0}.node{display:flex;gap:8px;width:100%;height:34px;align-items:center;border:0;background:none;text-align:left;white-space:nowrap}.node code{flex:1;overflow:hidden;text-overflow:ellipsis;font-size:12px}.node.on,.node:hover{background:var(--code)}#ev{position:sticky;top:0;max-height:90vh;overflow:auto}@media(max-width:900px){.split{grid-template-columns:1fr}}
+</style></head><body>
+<aside><h1>⏱ Epimetheus</h1><p><button id="rulesbtn">Rules</button></p><p class="mut" id="mode"></p><div id="runs"></div></aside>
+<dialog id="dlg" aria-labelledby="dt"><h2 id="dt"></h2><p><b>What changes:</b> <span id="dc"></span></p><p><b>How it is undone:</b> <span id="du"></span></p><p class="mut" id="dk"></p>
+<label for="pw">Approver key passphrase</label><input id="pw" type="password" autocomplete="off"><div class="err" id="de" role="alert"></div><div class="hl"><button id="dno">Cancel</button><button class="p" id="dyes">Switch on</button></div></dialog>
+<main><div id="msg" class="err"></div><div id="appr"></div><div id="outbox"></div><div id="gen" hidden><details><summary><b>Generate rules with AI</b></summary>
+<p class="mut">Gemini receives only the service description, never your keys or your history. New rules start switched off. The key is used once and not saved.</p>
+<p><label>Service name (as in --upstream)<br><input id="gn" placeholder="github"></label></p>
+<p><label>OpenAPI 3 JSON address<br><input id="gs" size="50" placeholder="https://…/openapi.json"></label></p>
+<p><label>Only these paths, one per line<br><textarea id="gp" rows="3" cols="50" placeholder="/repos/{owner}/{repo}/labels"></textarea></label></p>
+<p><label>Gemini API key<br><input id="gk" type="password" autocomplete="off" placeholder="empty: GEMINI_API_KEY"></label></p>
+<p><button id="gdry">Preview calls</button> <button class="p" id="ggo">Generate</button></p>
+<pre id="gout" style="white-space:pre-wrap"></pre></details></div><dialog id="adlg"><h2>Approve this action?</h2><pre id="awhat" style="white-space:pre-wrap;word-break:break-all"></pre>
+<label for="apw">Approver key passphrase</label><input id="apw" type="password" autocomplete="off"><div class="err" id="ae" role="alert"></div><div class="hl"><button id="ano">Cancel</button><button class="p" id="ayes">Approve</button></div></dialog><div id="keys" hidden><details><summary><b>Service keys</b></summary>
+<p class="mut">Real keys are saved encrypted with your passphrase. Give your agent the placeholder. Restart the proxy after adding a key.</p>
+<p><label>Service<br><input id="kn" placeholder="github"></label></p>
+<p><label>Address (empty for github, gemini, openai, anthropic)<br><input id="ku" size="50" placeholder="https://xxxx.supabase.co"></label></p>
+<p><label>Real key<br><input id="kr" type="password" autocomplete="off"></label></p>
+<p><label>Approver key passphrase<br><input id="kp" type="password" autocomplete="off"></label></p>
+<p><button id="kunlock">Unlock for undo</button> <button class="p" id="kadd">Save key</button></p>
+<pre id="kout" style="white-space:pre-wrap"></pre></details></div><div id="main"><p class="mut">Select a run.</p></div></main>
+<script>
+let sel=null,evSel=null;const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let TOKEN=new URLSearchParams(location.hash.slice(1)).get("token")||"";
+const ONCE=new URLSearchParams(location.hash.slice(1)).get("once");
+const ready=!ONCE?Promise.resolve():fetch("/api/ticket",{method:"POST",headers:{"X-Epimetheus-UI":"1"},body:ONCE}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{TOKEN=d.token;history.replaceState(null,"","#token="+TOKEN)}).catch(()=>{document.body.textContent="This link was already used or expired. If you did not use it, close the inspector and start it again."});
+// Ids are put into the page's markup: a tampered data directory must not be able to inject script.
+const clean=(k,v)=>typeof v=="string"&&(/_id$/.test(k)||k=="parent_branch")?v.replace(/[^\w.:-]/g,""):v;
+const api=async(p,o={})=>{await ready;const r=await fetch(p,{...o,headers:{"X-Epimetheus-UI":"1","X-Epimetheus-Token":TOKEN}});const t=await r.text();let d;try{d=JSON.parse(t,clean)}catch{d={error:t}}if(!r.ok)throw new Error(d.error||r.status);return d};
+const fail=e=>{$("#msg").textContent=e.message};
+async function act(path){$("#msg").textContent="";try{await api(path,{method:"POST"})}catch(e){fail(e)}refresh()}
+// "RUNNING" is the stored value for a run that was not undone.
+const label=s=>s=="RUNNING"?"RECORDED":s;
+async function runs(){const rs=await api("/api/runs");$("#runs").innerHTML=rs.map(r=>`<div class="run ${sel==r.run.run_id?"sel":""}" onclick="pick('${r.run.run_id}')"><b>${esc(r.run.name||r.run.run_id.slice(0,16))}</b><div class="mut">${r.events} events · ${r.branches.length} branch(es)</div><span class="tag">${esc(label(r.run.status))}</span></div>`).join("")||'<p class="mut">No runs yet.</p>'}
+async function approvals(){const [info,all]=await Promise.all([api("/api/info"),api("/api/approvals")]);const as=(all||[]).filter(a=>a.status=="PENDING");$("#appr").innerHTML=as.map(a=>{const yes=!info.key_required?`<button class="p" onclick="act('/api/approvals/${a.approval_id}/approve')">Approve</button>`:info.can_approve?`<button class="p" onclick="askApprove('${esc(a.approval_id)}',this)">Approve</button>`:`<div class="mut">This page is served by the proxy, which cannot sign. To approve in the browser use the inspector from <code>epimetheus ui</code>, or run:</div><pre style="white-space:pre-wrap;word-break:break-all">${esc(info.approve_command+" "+a.approval_id)}</pre><button onclick="copy(this)">Copy command</button>`;return `<div class="appr"><b>⏸ Approval needed</b> <span class="mut">${esc(a.reason)}</span><div class="path"><code>${esc(a.method)} ${esc(a.target)}</code></div>${a.preview?`<pre>${esc(a.preview)}</pre>`:""}${yes} <button class="d" onclick="act('/api/approvals/${a.approval_id}/reject')">Reject</button></div>`}).join("")}
+let approving="";
+function askApprove(id,btn){approving=id;const c=btn.parentElement,body=c.querySelector("pre");$("#awhat").textContent=c.querySelector(".path").textContent+(body?"\n\n"+body.textContent:"");$("#ae").textContent="";$("#apw").value="";$("#adlg").showModal();$("#apw").focus()}
+async function approveNow(){const pw=$("#apw").value,b=$("#ayes");if(!pw||b.disabled)return;$("#apw").value="";b.disabled=true;try{await api("/api/sign/"+encodeURIComponent(approving),{method:"POST",body:JSON.stringify({passphrase:pw})});$("#adlg").close();refresh()}catch(e){$("#ae").textContent=e.message}b.disabled=false}
+function copy(btn){navigator.clipboard.writeText(btn.previousElementSibling.textContent).then(()=>{btn.textContent="Copied"},fail)}
+async function outbox(){const all=(await api("/api/outbox"))||[];const os=all.sort((a,b)=>b.dispatch_at.localeCompare(a.dispatch_at)).sort((a,b)=>(b.status=="QUEUED")-(a.status=="QUEUED")).filter((o,i)=>o.status=="QUEUED"||i<10);$("#outbox").innerHTML=os.length?`<h2>Outbox (delayed irreversible calls)</h2><table><tr><th>status</th><th>call</th><th>send time</th><th></th></tr>${os.map(o=>`<tr><td>${esc(o.status)}</td><td class="path">${esc(o.method)} ${esc(o.url)} <span class="mut">${esc(o.result)}</span></td><td>${esc(new Date(o.dispatch_at).toLocaleTimeString())}</td><td>${o.status=="QUEUED"?`<button class="d" onclick="act('/api/outbox/${o.outbox_id}/cancel')">Cancel</button>`:""}</td></tr>`).join("")}</table>`:""}
+let cmp=[],cmpHTML="";
+async function compare(){const s=document.querySelectorAll("#main select");try{const r=await api(`/api/compare?a=${s[0].value}&b=${s[1].value}`);
+ const rows=["calls","writes","errors","stopped","tokens_in","tokens_out","latency_ms"].map(k=>`<tr><td>${k.replace("_"," ")}</td><td>${r[0][k]}</td><td>${r[1][k]}</td></tr>`).join("");
+ cmpHTML=`<table><tr><th></th><th>${esc(r[0].name)}</th><th>${esc(r[1].name)}</th></tr>${rows}<tr><td>only here</td>${r.map(x=>`<td class="path">${x.only.map(esc).join("<br>")||"nothing"}</td>`).join("")}</tr></table>`;$("#cmp").innerHTML=cmpHTML}catch(e){fail(e)}}
+async function pick(id){view="runs";sel=id;evSel=plan=null;cmp=[];cmpHTML="";refresh()}
+const ROW=34,LANE=22,COL=["var(--acc)","var(--ok)","var(--warn)","var(--bad)"];
+let G=[],plan=null;
+function state(e,undone){const k=e.kind;if(undone.has(e.event_id))return["undone","var(--mut)"];if(k=="TOOL_CALL_HELD")return["waiting for you","var(--warn)"];if(k.startsWith("OUTBOX"))return[k.slice(7).toLowerCase(),"var(--warn)"];if(/REJECTED|TIMEOUT|FAILED|CANCELED/.test(k))return[k.split("_").pop().toLowerCase(),"var(--mut)"];if(k.startsWith("COMPENSATION"))return["undo step","var(--mut)"];if(e.effect_class=="READ_ONLY")return["read","var(--mut)"];return e.compensation?.status=="READY"?["can be undone","var(--ok)"]:["cannot be undone","var(--bad)"]}
+let view="runs",R=null,asking=null,shown="";
+async function rulesPage(){const d=await api("/api/rules");R=d.rules;$("#gen").hidden=view!="rules"||!d.can_draft;const by={};R.forEach((r,i)=>(by[r.service]??=[]).push(i));
+ const html=`<h1>Rules</h1><p class="mut">Switched off means the call waits for your approval. Rules that block or always ask cannot be switched and are not listed.</p>${d.why_not?`<p class="mut" style="white-space:pre-wrap">${esc(d.why_not)}</p>`:""}`+Object.keys(by).map(s=>`<h2>${esc(s)}</h2>`+by[s].map(i=>{const r=R[i],on=r.state!="off";return `<div class="rule"><div><b>${esc(r.title)}</b> <span class="tag">${esc(r.checked)}</span><span class="tag">${esc(r.state)}</span><div>${esc(on?r.when_on:"Switched off: these calls wait for your approval.")}</div><div class="mut">Undo: ${esc(r.undo)}</div><details data-k="${i}"><summary class="mut">Technical details</summary><code>${esc(r.call)}<br>${esc(r.inverse)}</code></details></div><button class="sw" role="switch" aria-checked="${on}" aria-label="${esc(r.title)}" data-i="${i}" ${!on&&!d.can_enable?"disabled":""}><i></i></button></div>`}).join("")).join("");
+ if(view!="rules"||(shown==html&&$("#main .rule")))return;shown=html;
+ const open=[...document.querySelectorAll("#main details[open]")].map(e=>e.dataset.k);$("#main").innerHTML=html;open.forEach(k=>{const e=$(`#main details[data-k="${k}"]`);if(e)e.open=true})}
+async function generate(dry){const out=$("#gout"),bs=[$("#gdry"),$("#ggo")];if(bs[0].disabled)return;const key=dry?"":$("#gk").value;if(!dry)$("#gk").value="";bs.forEach(b=>b.disabled=true);out.textContent=dry?"Reading the specification…":"Asking Gemini, this can take a few minutes…";
+ try{const d=await api("/api/draft",{method:"POST",body:JSON.stringify({name:$("#gn").value.trim(),spec:$("#gs").value.trim(),paths:$("#gp").value.split("\n").map(x=>x.trim()).filter(Boolean),key,dry_run:dry})});out.textContent=d.report+(dry?"":"\nRestart the proxy to load new rules.");shown="";refresh()}catch(e){out.textContent=e.message}bs.forEach(b=>b.disabled=false)}
+$("#gdry").onclick=()=>generate(true);$("#ggo").onclick=()=>generate(false);
+const setRule=(verb,r,passphrase)=>api("/api/rules/"+verb,{method:"POST",body:JSON.stringify({key:r.key,hash:r.hash,passphrase})});
+api("/api/info").then(i=>{$("#mode").textContent=i.mode=="mac"?"Mode: directly on this computer. The agent can get around Epimetheus and read your files.":i.mode=="docker"?"Mode: Docker":""}).catch(()=>{});
+let canKeys=false;
+async function keyCall(verb){const body=JSON.stringify({name:$("#kn").value.trim(),url:$("#ku").value.trim(),real:$("#kr").value,passphrase:$("#kp").value});$("#kp").value="";if(verb=="add")$("#kr").value="";const out=$("#kout");out.textContent="…";
+ try{const d=await api("/api/keys/"+verb,{method:"POST",body});out.textContent=d.placeholder?"Give your agent this placeholder:\n"+d.placeholder:"Unlocked."}catch(e){out.textContent=e.message}}
+$("#kunlock").onclick=()=>keyCall("unlock");$("#kadd").onclick=()=>keyCall("add");
+api("/api/keys").then(k=>{canKeys=k.available}).catch(()=>{});
+$("#rulesbtn").onclick=()=>{view="rules";sel=null;shown="";$("#msg").textContent="";refresh()};
+$("#main").addEventListener("click",async ev=>{const b=ev.target.closest(".sw");if(!b)return;const r=R[b.dataset.i];$("#msg").textContent="";
+ if(r.state!="off"){try{await setRule("disable",r)}catch(e){fail(e)}return refresh()}
+ asking=r;$("#dt").textContent="Switch on: "+r.service+" → "+r.title;$("#dc").textContent=r.when_on;$("#du").textContent=r.undo;$("#dk").textContent=r.call+" · "+r.checked;$("#de").textContent="";$("#pw").value="";$("#dlg").showModal();$("#pw").focus()});
+async function confirmOn(){const pw=$("#pw").value,b=$("#dyes");if(!pw||b.disabled)return;$("#pw").value="";b.disabled=true;try{await setRule("enable",asking,pw);$("#dlg").close();refresh()}catch(e){$("#de").textContent=e.message}b.disabled=false}
+$("#ayes").onclick=approveNow;$("#apw").onkeydown=e=>{if(e.key=="Enter")approveNow()};$("#ano").onclick=()=>$("#adlg").close();$("#dyes").onclick=confirmOn;$("#pw").onkeydown=e=>{if(e.key=="Enter")confirmOn()};$("#dno").onclick=()=>$("#dlg").close();$("#dlg").onclose=()=>{$("#pw").value=""};
+async function main(){$("#keys").hidden=view!="rules"||!canKeys;if(view!="rules")$("#gen").hidden=true;if(view=="rules")return rulesPage();if(!sel)return;const d=await api("/api/runs/"+sel);const bs=d.branches;
+ const all=bs.flatMap((b,l)=>(b.events||[]).map(e=>({e,l,b}))).sort((x,y)=>x.e.timestamp_virtual.localeCompare(y.e.timestamp_virtual)||x.e.seq-y.e.seq);G=all;
+ const undone=new Set(all.filter(n=>n.e.kind.startsWith("COMPENSATION")&&!/FAIL/.test(n.e.kind)).map(n=>n.e.compensates_event_id));
+ const x=l=>12+l*LANE,y=i=>i*ROW+ROW/2,line=(a,b,c,d,col)=>`<path d="M${a} ${b}C${a} ${d} ${c} ${b} ${c} ${d}" fill="none" stroke="${col}" stroke-width="2"/>`;
+ let svg="";bs.forEach((b,l)=>{const at=all.flatMap((n,i)=>n.l==l?[i]:[]);if(!at.length)return;const c=COL[l%4];
+  svg+=line(x(l),y(at[0]),x(l),y(at.at(-1)),c);
+  const p=all.findLastIndex(n=>n.b.name!=b.name&&n.b.branch_id==b.parent_branch&&n.e.seq<=b.fork_seq);if(p>=0)svg+=line(x(all[p].l),y(p),x(l),y(at[0]),c)});
+ all.forEach((n,i)=>{const s=state(n.e,undone);svg+=`<circle cx="${x(n.l)}" cy="${y(i)}" r="6" fill="${s[0]=="undone"?"var(--bg)":s[1]}" stroke="${s[1]}" stroke-width="2"/>`});
+ const w=x(bs.length);
+ $("#main").innerHTML=`<h1>${esc(d.run.name||d.run.run_id)} <span class="tag">${esc(label(d.run.status))}</span></h1><div class="hl">${bs.map((b,l)=>`<span style="color:${COL[l%4]}">● ${esc(b.name)}${b.parent_branch?" (forked at #"+b.fork_seq+")":""}</span>`).join("")}</div>
+ ${bs.length>1?`<div class="hl"><button onclick="compare()">Compare</button>${[0,1].map(i=>`<select aria-label="branch ${i+1}" onchange="cmp[${i}]=this.value">${bs.map((b,l)=>`<option value="${b.branch_id}" ${(cmp[i]?cmp[i]==b.branch_id:l==i)?"selected":""}>${esc(b.name)}</option>`).join("")}</select>`).join("")}</div><div id="cmp">${cmpHTML}</div>`:""}
+ <div class="split"><div class="graph"><svg width="${w}" height="${all.length*ROW}">${svg}</svg><div>${all.map(n=>{const s=state(n.e,undone),m=n.e.metadata;return`<button class="node ${evSel==n.e.event_id?"on":""}" onclick="show('${n.e.event_id}')"><span class="mut">#${n.e.seq}</span><code>${esc(m.method)} ${esc(m.path||m.tool)}</code><span style="color:${s[1]}">${s[0]}</span></button>`}).join("")}</div></div><div id="ev"><p class="mut">Select an action to see what it changed.</p></div></div>`;
+ if(evSel)await show(evSel)}
+const J=t=>{try{return JSON.parse(t)}catch{return null}};
+function diff(before,req){let o=J(before),n=J(req);if(Array.isArray(o)&&o.length==1)o=o[0];if(!o||!n||Array.isArray(o)||Array.isArray(n))return before?`<h2>Before</h2><pre>${esc(before)}</pre>`:"";
+ const rows=Object.keys(n).filter(k=>JSON.stringify(o[k])!==JSON.stringify(n[k])).map(k=>`<tr><td>${esc(k)}</td><td class="path err">${esc(JSON.stringify(o[k])??"(not set)")}</td><td class="path" style="color:var(--ok)">${esc(JSON.stringify(n[k]))}</td></tr>`);
+ return rows.length?`<h2>Changes</h2><table><tr><th>field</th><th>before</th><th>requested</th></tr>${rows.join("")}</table>`:""}
+async function show(id){evSel=id;const d=await api("/api/events/"+id),e=d.event,n=G.find(n=>n.e.event_id==id);if(!n||evSel!=id)return;const info=await api("/api/info");
+ const dir=info.approve_command.replace(" approvals approve "," fork ")+" "+n.b.branch_id+" --at-seq "+e.seq+" --name retry-"+e.seq;
+ const undo=e.compensation?.status=="READY";
+ $("#ev").innerHTML=`<h2>#${e.seq} ${esc(e.metadata.method)} ${esc(e.metadata.path||e.metadata.tool)}</h2><div class="mut">${esc(e.metadata.reason)}</div>
+ <div class="hl">${undo?`<button onclick="planUndo('only=${e.seq}')">Undo this action</button>`:""}<button onclick="planUndo('from=${e.seq+1}')">Undo everything after this</button></div>
+ <div id="rb"></div>${diff(d.before,d.request)}<h2>Request</h2><pre>${esc(d.request)}</pre><h2>Response</h2><pre>${esc(d.response)}</pre>
+ <h2>Fork from here</h2><div class="mut">Run in a terminal, then use replay on the new branch.</div><pre style="white-space:pre-wrap;word-break:break-all">${esc(dir)}</pre><button onclick="copy(this)">Copy command</button>`;
+ if(plan&&plan.id==id)drawPlan()}
+async function planUndo(q){try{plan={id:evSel,q,r:await api(`/api/rollback/${G.find(n=>n.e.event_id==evSel).b.branch_id}?${q}`)};drawPlan()}catch(e){fail(e)}}
+function drawPlan(){const items=plan.r.items||[];$("#rb").innerHTML=items.length?`<h2>${plan.done?"Result: "+esc(plan.r.status):"Undo plan (nothing changed yet)"}</h2><table>${items.map(i=>`<tr><td>#${i.seq}</td><td class="path">${esc(i.method||"no inverse")} ${esc(i.target||"")}${i.body?`<pre style="white-space:pre-wrap;word-break:break-all">${esc(i.body)}</pre>`:""}</td><td>${esc(i.method?i.status:"cannot be undone")}</td></tr>`).join("")}</table>${plan.done?"":'<button class="d" onclick="applyUndo()">Undo now</button>'}`:'<p class="mut">Nothing to undo here.</p>'}
+async function applyUndo(){const p=plan;try{p.r=await api(`/api/rollback/${G.find(n=>n.e.event_id==p.id).b.branch_id}?${p.q}`,{method:"POST"});p.done=true}catch(e){return fail(e)}refresh()}
+async function refresh(){await Promise.all([runs(),approvals(),outbox(),main()]).catch(fail)}
+refresh();setInterval(()=>{if(!document.hidden)refresh()},2500);
+</script></body></html>

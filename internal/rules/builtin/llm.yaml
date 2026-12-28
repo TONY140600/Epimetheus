@@ -1,0 +1,37 @@
+# LLM endpoints: no external side effects -> READ_ONLY, recorded for replay.
+version: "0.1"
+rules:
+  - id: openai_chat
+    provider: openai
+    kind: llm
+    match: { method: POST, path_pattern: "/v1/chat/completions" }
+    effect_class: READ_ONLY
+  - id: openai_responses
+    provider: openai
+    kind: llm
+    match: { method: POST, path_pattern: "/v1/responses" }
+    effect_class: READ_ONLY
+  - id: openai_embeddings
+    provider: openai
+    kind: llm
+    match: { method: POST, path_pattern: "/v1/embeddings" }
+    effect_class: READ_ONLY
+  - id: anthropic_messages
+    provider: anthropic
+    kind: llm
+    match: { method: POST, path_pattern: "/v1/messages" }
+    effect_class: READ_ONLY
+  - id: anthropic_count_tokens
+    provider: anthropic
+    match: { method: POST, path_pattern: "/v1/messages/count_tokens" }
+    effect_class: READ_ONLY
+  - id: gemini_generate_flash
+    provider: gemini
+    kind: llm
+    match: { method: POST, path_pattern: "/v1beta/models/gemini-3.8-flash:generateContent" }
+    effect_class: READ_ONLY
+  - id: gemini_generate_flash_v1
+    provider: gemini
+    kind: llm
+    match: { method: POST, path_pattern: "/v1/models/gemini-3.8-flash:generateContent" }
+    effect_class: READ_ONLY

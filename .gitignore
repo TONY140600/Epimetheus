@@ -1,0 +1,65 @@
+# --- Build output ---
+bin/
+dist/
+/chronos
+/chronos.exe
+
+# --- Chronos runtime data (never commit) ---
+# Ledger, request/response bodies, encrypted vault, vault key, approvals/outbox.
+# May contain personal data and credentials, wherever --data-dir / $CHRONOS_DIR points.
+.chronos/
+ledger.jsonl
+vault.enc
+vault.key
+keys.enc
+blobs/
+
+# Rule skeletons generated from real traffic (`chronos report --suggest-rules`).
+# Review and rename before committing.
+rules/suggested*.yaml
+rules/new*.yaml
+
+# --- Secrets and local config ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+
+# --- Go ---
+*.test
+*.out
+coverage.*
+*.prof
+go.work
+go.work.sum
+
+# --- Python (examples/ and e2e test helpers) ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# --- Personal notes (not part of the project) ---
+TO_DO.txt
+
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
+
+# Ledger of the isolated Docker setup
+epimetheus-data/
+.epimetheus/
+
+# Local data of the MCP example
+examples/mcp/data/
+examples/mcp/sandbox/
+rules-drafts/

@@ -1,0 +1,52 @@
+# Isolated setup for an agent that reads content you do not control (web pages, e-mail, public issues).
+# See docs/ISOLATION.md for what this does and does not protect. Not tested with a real agent image yet.
+#
+#   1. epimetheus approvals keygen                      (on the host; prints the public key)
+#   2. export EPIMETHEUS_APPROVER_PUBKEY=<public key>
+#   3. replace "your-agent-image" below and run:  docker compose up --build
+#   4. approve from the HOST:  epimetheus approvals approve <id> --data-dir ./epimetheus-data
+services:
+  epimetheus:
+    build: ../..
+    command:
+      - proxy
+      - start
+      - --host
+      - 0.0.0.0
+      - --ui-port
+      - "0"
+      - --mode
+      - guarded
+      - --hold-timeout
+      - 10m
+      - --approver-pubkey
+      - ${EPIMETHEUS_APPROVER_PUBKEY:?run `epimetheus approvals keygen` and export the public key}
+      - --only-listed          # the agent reaches ONLY the --upstream destinations below
+      - --upstream
+      - github=https://api.github.com
+      - --upstream
+      - anthropic=https://api.anthropic.com
+    volumes:
+      - ./epimetheus-data:/data      # ledger; the agent container must NOT mount this
+    networks: [agent_net, egress]    # the only container that can reach the internet
+    restart: unless-stopped
+
+  agent:
+    image: your-agent-image          # your agent, built separately
+    environment:
+      GITHUB_API_URL: http://epimetheus:8787/github
+      ANTHROPIC_BASE_URL: http://epimetheus:8787/anthropic
+      # Add the base URLs your SDK needs (see docs/INTEGRATION.md, "Base URLs"). Do not pass any key of Epimetheus.
+    networks: [agent_net]            # internal only: no route to the internet
+    depends_on: [epimetheus]
+    # Do NOT add: privileged, network_mode: host, /var/run/docker.sock, or a volume that contains
+    # ./epimetheus-data or ~/.config/epimetheus.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+
+networks:
+  agent_net:
+    internal: true                   # containers on it cannot reach anything outside it
+  egress: {}

@@ -1,0 +1,19 @@
+# Override for examples/isolated/docker-compose.yml. From examples/isolated:
+#   docker compose -f docker-compose.yml -f ../gemini-agent/docker-compose.yml up --build -d
+services:
+  epimetheus:
+    command: [proxy, start, --host, 0.0.0.0, --ui-port, "0", --mode, guarded, --hold-timeout, 10m,
+      --approver-pubkey, "${EPIMETHEUS_APPROVER_PUBKEY:?export the approver public key}",
+      --upstream, "github=https://api.github.com",
+      --upstream, "gemini=https://generativelanguage.googleapis.com"]
+  agent:
+    image: python:3.13-alpine
+    command: [sleep, infinity]
+    environment:
+      GEMINI_API_URL: http://epimetheus:8787/gemini
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?export GEMINI_API_KEY}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:?export the test-repository token}
+      REPO: ${REPO:?export REPO=owner/name}
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ../gemini-agent/agent.py:/app/agent.py:ro

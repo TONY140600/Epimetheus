@@ -1,0 +1,34 @@
+# Adds the Node client and Claude. Use with the main file:
+#   docker compose -f docker-compose.yml -f compose.node.yml up --build -d
+#   docker compose -f docker-compose.yml -f compose.node.yml exec agent-node node /app/agent.mjs list
+services:
+  epimetheus:
+    command: [proxy, start, --host, 0.0.0.0, --ui-port, "0", --mode, guarded, --hold-timeout, 10m,
+      --approver-pubkey, "${EPIMETHEUS_APPROVER_PUBKEY:?export the approver public key}",
+      --only-listed,
+      --upstream, "github=https://api.github.com",
+      --upstream, "gemini=https://generativelanguage.googleapis.com",
+      --upstream, "anthropic=https://api.anthropic.com",
+      --intercept-port, "8789", --ca-out, /ca/epimetheus-ca.pem]
+
+  agent-node:
+    image: node:24-alpine
+    command: [sleep, infinity]
+    environment:
+      HTTPS_PROXY: http://epimetheus:8789
+      NODE_USE_ENV_PROXY: "1"
+      NODE_EXTRA_CA_CERTS: /ca/epimetheus-ca.pem
+      GITHUB_TOKEN: ${GITHUB_TOKEN:?}
+      REPO: ${REPO:?}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_KEY: ${SUPABASE_KEY:-}
+    volumes:
+      - ca:/ca:ro
+      - ./agent.mjs:/app/agent.mjs:ro
+    networks: [agent_net]
+    depends_on: [epimetheus]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]

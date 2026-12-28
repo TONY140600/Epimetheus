@@ -1,0 +1,19 @@
+# Irreversible outbound communication: routed through the OUTBOX_DELAY grace window.
+version: "0.1"
+rules:
+  - id: "sendgrid_mail"
+    provider: "sendgrid"
+    match: { method: "POST", path_pattern: "/v3/mail/send" }
+    effect_class: "IRREVERSIBLE"
+  - id: "twilio_sms"
+    provider: "twilio"
+    match: { method: "POST", path_pattern: "/2010-04-01/Accounts/:sid/Messages.json" }
+    effect_class: "IRREVERSIBLE"
+  - id: "slack_post_message"
+    provider: "slack"
+    match: { method: "POST", path_pattern: "/api/chat.postMessage" }
+    effect_class: "IRREVERSIBLE"
+  - id: "resend_email"
+    provider: "resend"
+    match: { method: "POST", path_pattern: "/emails" }
+    effect_class: "IRREVERSIBLE"

@@ -1,0 +1,51 @@
+# PROTOTYPE: one agent (../gemini-agent/agent.py), no per-SDK base URL. NOT yet tested with Docker.
+# From this directory:
+#   export EPIMETHEUS_APPROVER_PUBKEY=... GEMINI_API_KEY=... GITHUB_TOKEN=... REPO=owner/name
+#   docker compose up --build -d
+#   docker compose exec agent python /app/agent.py "list the open issues"
+# The certificate changes at every proxy start: after restarting `epimetheus`, rerun the agent process.
+services:
+  epimetheus:
+    build: ../..
+    command: [proxy, start, --host, 0.0.0.0, --ui-port, "0", --mode, guarded, --hold-timeout, 10m,
+      --approver-pubkey, "${EPIMETHEUS_APPROVER_PUBKEY:?export the approver public key}",
+      --only-listed,
+      --upstream, "github=https://api.github.com",
+      --upstream, "gemini=https://generativelanguage.googleapis.com",
+      --intercept-port, "8789", --ca-out, /ca/epimetheus-ca.pem]
+    volumes:
+      - ./epimetheus-data:/data      # ledger; the agent must NOT mount this
+      - ca:/ca                       # public certificate only
+    networks: [agent_net, egress]
+    restart: unless-stopped
+
+  agent:
+    image: python:3.13-alpine
+    command: [sleep, infinity]
+    environment:
+      HTTPS_PROXY: http://epimetheus:8789
+      https_proxy: http://epimetheus:8789
+      SSL_CERT_FILE: /ca/epimetheus-ca.pem
+      GITHUB_API_URL: https://api.github.com                       # the real addresses
+      GEMINI_API_URL: https://generativelanguage.googleapis.com
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?export GEMINI_API_KEY}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:?export the test-repository token}
+      REPO: ${REPO:?export REPO=owner/name}
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ca:/ca:ro
+      - ../gemini-agent/agent.py:/app/agent.py:ro
+    networks: [agent_net]            # internal only: no route to the internet
+    depends_on: [epimetheus]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+
+networks:
+  agent_net:
+    internal: true
+  egress: {}
+
+volumes:
+  ca: {}

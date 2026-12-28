@@ -1,0 +1,11 @@
+# Adds your Supabase project. Use LAST, after compose.node.yml.
+services:
+  epimetheus:
+    command: [proxy, start, --host, 0.0.0.0, --ui-port, "0", --mode, guarded, --hold-timeout, 10m,
+      --approver-pubkey, "${EPIMETHEUS_APPROVER_PUBKEY:?export the approver public key}",
+      --only-listed,
+      --upstream, "github=https://api.github.com",
+      --upstream, "gemini=https://generativelanguage.googleapis.com",
+      --upstream, "anthropic=https://api.anthropic.com",
+      --upstream, "supabase=${SUPABASE_URL:?set SUPABASE_URL in .env}",
+      --intercept-port, "8789", --ca-out, /ca/epimetheus-ca.pem]

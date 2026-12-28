@@ -1,0 +1,32 @@
+# Databases over HTTP (Supabase / PostgREST). Before-images make UPDATE and
+# DELETE reversible: the row is fetched *before* the write and re-applied on rollback.
+version: "0.1"
+provider: "supabase"
+rules:
+  - id: "postgrest_insert"
+    match: { method: "POST", path_pattern: "/rest/v1/:table" }
+    effect_class: "REVERSIBLE_WRITE"
+    inject_headers: { Prefer: "return=representation" }
+    compensate:
+      method: "DELETE"
+      url_template: "/rest/v1/{{req.params.table}}?id=eq.{{res.body[0].id}}"
+  - id: "postgrest_update"
+    match: { method: "PATCH", path_pattern: "/rest/v1/:table" }
+    effect_class: "REVERSIBLE_WRITE"
+    before_image: "/rest/v1/{{req.params.table}}?{{req.rawquery}}"
+    compensate:
+      method: "PATCH"
+      url_template: "/rest/v1/{{req.params.table}}?id=eq.{{before.body[0].id}}"
+      body_template: "{{before.body[0]}}"
+      only_request_fields: true
+  # Re-inserting a row can fail (for example a GENERATED ALWAYS id), and by then it is
+  # gone: a human decides first.
+  - id: "postgrest_delete"
+    require_approval: true
+    match: { method: "DELETE", path_pattern: "/rest/v1/:table" }
+    effect_class: "REVERSIBLE_WRITE"
+    before_image: "/rest/v1/{{req.params.table}}?{{req.rawquery}}"
+    compensate:
+      method: "POST"
+      url_template: "/rest/v1/{{req.params.table}}"
+      body_template: "{{before.body}}"

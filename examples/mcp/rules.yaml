@@ -1,0 +1,9 @@
+# How to undo one tool of the filesystem server: move the file back.
+rules:
+  - id: "fs_move_file"
+    match: { tool: "move_file" }
+    effect_class: "REVERSIBLE_WRITE"
+    compensate:
+      strategy: "mcp_inverse"
+      tool: "move_file"
+      args_template: '{"source":"{{req.body.destination}}","destination":"{{req.body.source}}"}'

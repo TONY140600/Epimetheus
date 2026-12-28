@@ -1,0 +1,30 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with: { go-version: "1.27" }
+      - name: no third-party dependencies
+        run: |
+          if grep -Eq '^[[:space:]]*require' go.mod; then
+            echo "go.mod declares a dependency: this project is meant to use the standard library only" >&2
+            exit 1
+          fi
+      - name: gofmt
+        run: |
+          if [ -n "$(gofmt -l .)" ]; then
+            echo "files need gofmt:" >&2
+            gofmt -l . >&2
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - run: make build
+      - name: cross-compile check (windows, linux arm64)
+        run: |
+          GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/epimetheus
+          GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/epimetheus
