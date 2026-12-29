@@ -53,14 +53,30 @@ Epimetheus is a single-binary proxy for REST APIs and MCP servers. It sits betwe
 
 ## Try it
 
-On a Mac with Apple silicon, no Go needed:
+No Go needed.
+
+macOS (Apple silicon; on an Intel Mac replace `arm64` with `amd64`):
 
 ```bash
 curl -L -o epimetheus https://github.com/TONY140600/Epimetheus/releases/latest/download/epimetheus-darwin-arm64
 chmod +x epimetheus && ./epimetheus demo
 ```
 
-Other systems: get your binary from the [releases page](https://github.com/TONY140600/Epimetheus/releases).
+Linux (x86-64; on ARM replace `amd64` with `arm64`):
+
+```bash
+curl -L -o epimetheus https://github.com/TONY140600/Epimetheus/releases/latest/download/epimetheus-linux-amd64
+chmod +x epimetheus && ./epimetheus demo
+```
+
+Windows (x86-64, PowerShell):
+
+```powershell
+curl.exe -L -o epimetheus.exe https://github.com/TONY140600/Epimetheus/releases/latest/download/epimetheus-windows-amd64.exe
+.\epimetheus.exe demo
+```
+
+To check a download against `SHA256SUMS`, see the [releases page](https://github.com/TONY140600/Epimetheus/releases).
 
 With Go 1.22+:
 
