@@ -53,6 +53,15 @@ Epimetheus is a single-binary proxy for REST APIs and MCP servers. It sits betwe
 
 ## Try it
 
+On a Mac with Apple silicon, no Go needed:
+
+```bash
+curl -L -o epimetheus https://github.com/TONY140600/Epimetheus/releases/latest/download/epimetheus-darwin-arm64
+chmod +x epimetheus && ./epimetheus demo
+```
+
+Other systems: get your binary from the [releases page](https://github.com/TONY140600/Epimetheus/releases).
+
 With Go 1.22+:
 
 ```bash
