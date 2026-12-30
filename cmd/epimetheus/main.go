@@ -368,7 +368,7 @@ func cmdProxy(args []string, _ bool) error {
 	}
 	ctx, cancel := sigCtx()
 	defer cancel()
-	go notify.Watch(ctx, st, 2*time.Second, notify.Alerter(st.Dir(), p.rulesPath))
+	go notify.Watch(ctx, st, 2*time.Second, notify.Alerter(st.Dir(), p.rulesPath), notify.Desktop)
 	if iport != 0 {
 		if err := startInterceptor(ctx, &p, eng, iport, caOut, cancel); err != nil {
 			return err
@@ -414,7 +414,7 @@ func cmdRun(args []string) error {
 	}
 	ctx, cancel := sigCtx()
 	defer cancel()
-	go notify.Watch(ctx, st, 2*time.Second, notify.Alerter(st.Dir(), p.rulesPath))
+	go notify.Watch(ctx, st, 2*time.Second, notify.Alerter(st.Dir(), p.rulesPath), notify.Desktop)
 	ready := make(chan string, 1)
 	srvErr := make(chan error, 1)
 	go func() { srvErr <- serve(ctx, &p, eng, st, ready) }()

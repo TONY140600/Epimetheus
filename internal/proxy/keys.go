@@ -118,6 +118,7 @@ const vaultEntry = "_vault"
 
 // Unlock opens the stored keys and, with them, the vault.
 func Unlock(st *ledger.Store, passphrase string) error {
+	gens := ledger.KeyGenerations(st.Dir()) // read first: a key replaced meanwhile is not blamed
 	keys, err := LoadKeys(st.Dir(), passphrase)
 	if err != nil {
 		return err
@@ -131,6 +132,7 @@ func Unlock(st *ledger.Store, passphrase string) error {
 			return err
 		}
 	}
+	watchKeys(st.Dir(), gens)
 	UseKeys(keys)
 	return nil
 }
@@ -154,7 +156,11 @@ func AddKey(dir, passphrase, name, base, real string) (string, error) {
 		k.Fake = old.Fake // the agent keeps working when the real key is replaced
 	}
 	keys[name] = k
-	return k.Fake, protect(dir, passphrase, keys)
+	if err := protect(dir, passphrase, keys); err != nil {
+		return "", err
+	}
+	keyReplaced(dir, name)
+	return k.Fake, nil
 }
 
 // KeyTransport puts a real key in place of its placeholder as the request leaves, only for
@@ -164,10 +170,10 @@ func KeyTransport(next http.RoundTripper) http.RoundTripper { return keyTranspor
 type keyTransport struct{ next http.RoundTripper }
 
 func (t keyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	var used []Key
+	var used []usedKey
 	out := req
-	for name, k := range current() {
-		if name == vaultEntry {
+	for service, k := range current() {
+		if service == vaultEntry {
 			continue
 		}
 		u, err := url.Parse(k.URL)
@@ -199,12 +205,16 @@ func (t keyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			}
 		}
 		if found {
-			used = append(used, k)
+			used = append(used, usedKey{service, k})
 		}
 	}
 	res, err := t.next.RoundTrip(out)
-	if err != nil || len(used) == 0 || res.StatusCode == http.StatusSwitchingProtocols {
+	if err != nil || len(used) == 0 {
 		return res, err
+	}
+	refused := observe(res, used) // before the body is wrapped: it may have to be peeked at
+	if res.StatusCode == http.StatusSwitchingProtocols {
+		return res, nil
 	}
 	// Should the service repeat the key, the agent and the ledger get the placeholder.
 	for _, k := range used {
@@ -217,6 +227,9 @@ func (t keyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	res.ContentLength = -1
 	res.Header.Del("Content-Length")
+	if refused != "" {
+		res.Body = rejectedBody{res.Body, refused}
+	}
 	return res, nil
 }
 

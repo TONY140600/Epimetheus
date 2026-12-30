@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A service key that is rejected (401, or Google's 400 `API_KEY_INVALID`) is reported once in the log, as a notification, in the inspector and beside a failed undo.
+- `keys add` on an existing service keeps its address.
+
 ## 1.0.0 - 2026-12-27
 
 First public release.

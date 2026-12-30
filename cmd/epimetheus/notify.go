@@ -38,6 +38,6 @@ func cmdNotify(args []string) error {
 	ctx, cancel := sigCtx()
 	defer cancel()
 	logf("watching %s for actions that wait for you (Ctrl+C to stop)", c.dataDir)
-	notify.Watch(ctx, st, 2*time.Second, notify.Alerter(st.Dir(), *rulesPath))
+	notify.Watch(ctx, st, 2*time.Second, notify.Alerter(st.Dir(), *rulesPath), notify.Desktop)
 	return nil
 }

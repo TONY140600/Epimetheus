@@ -144,8 +144,12 @@ func cmdKeys(args []string) error {
 		return nil
 	case "remove":
 		delete(keys, pos[1])
+		defer proxy.ForgetKey(c.dataDir, pos[1])
 	case "add":
 		name := pos[1]
+		if *base == "" {
+			*base = keys[name].URL // replacing a key keeps its address
+		}
 		if *base == "" {
 			*base = proxy.DefaultUpstreams()[name]
 			if svc, ok := initServices[name]; ok && *base == "" {

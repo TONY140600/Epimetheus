@@ -279,6 +279,9 @@ func execute(ctx context.Context, st *ledger.Store, run *ledger.Run, ev *ledger.
 				return StExecuted, fmt.Sprintf("HTTP %d: resource already absent", resp.StatusCode)
 			}
 			last = fmt.Sprintf("HTTP %d %s", resp.StatusCode, strings.TrimSpace(string(b)))
+			if advice := proxy.RejectedKey(resp); advice != "" {
+				last = advice + " — " + last
+			}
 			if resp.StatusCode/100 == 4 && resp.StatusCode != 429 && resp.StatusCode != 408 {
 				break // not retryable
 			}

@@ -15,7 +15,15 @@ func registerKeys(mux *http.ServeMux, st *ledger.Store, p *Rules, token string, 
 	lim := &limiter{}
 	allowed := p != nil && p.KeyPath != "" && token != ""
 	mux.HandleFunc("GET /api/keys", func(w http.ResponseWriter, r *http.Request) {
-		j(w, 200, map[string]any{"available": allowed, "stored": proxy.HasKeys(st.Dir())})
+		type refused struct {
+			ledger.Rejection
+			Advice string `json:"advice"`
+		}
+		rejected := []refused{}
+		for _, k := range ledger.RejectedKeys(st.Dir()) {
+			rejected = append(rejected, refused{k, ledger.RejectedMessage(st.Dir(), k.Service, k.Status)})
+		}
+		j(w, 200, map[string]any{"available": allowed, "stored": proxy.HasKeys(st.Dir()), "rejected": rejected})
 	})
 	mux.HandleFunc("POST /api/keys/{verb}", func(w http.ResponseWriter, r *http.Request) {
 		fail := func(code int, msg string) { j(w, code, map[string]string{"error": msg}) }
@@ -42,6 +50,14 @@ func registerKeys(mux *http.ServeMux, st *ledger.Store, p *Rules, token string, 
 		switch r.PathValue("verb") {
 		case "unlock":
 		case "add":
+			if in.URL == "" { // replacing a key keeps its address
+				keys, err := proxy.LoadKeys(st.Dir(), in.Passphrase)
+				if err != nil {
+					fail(400, err.Error())
+					return
+				}
+				in.URL = keys[in.Name].URL
+			}
 			if in.URL == "" {
 				in.URL = proxy.DefaultUpstreams()[in.Name]
 				if in.Name == "gemini" {

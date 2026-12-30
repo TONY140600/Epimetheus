@@ -34,14 +34,14 @@ dialog{border:1px solid var(--bd);border-radius:10px;background:var(--card);colo
 <p><label>Gemini API key<br><input id="gk" type="password" autocomplete="off" placeholder="empty: GEMINI_API_KEY"></label></p>
 <p><button id="gdry">Preview calls</button> <button class="p" id="ggo">Generate</button></p>
 <pre id="gout" style="white-space:pre-wrap"></pre></details></div><dialog id="adlg"><h2>Approve this action?</h2><pre id="awhat" style="white-space:pre-wrap;word-break:break-all"></pre>
-<label for="apw">Approver key passphrase</label><input id="apw" type="password" autocomplete="off"><div class="err" id="ae" role="alert"></div><div class="hl"><button id="ano">Cancel</button><button class="p" id="ayes">Approve</button></div></dialog><div id="keys" hidden><details><summary><b>Service keys</b></summary>
-<p class="mut">Real keys are saved encrypted with your passphrase. Give your agent the placeholder. Restart the proxy after adding a key.</p>
+<label for="apw">Approver key passphrase</label><input id="apw" type="password" autocomplete="off"><div class="err" id="ae" role="alert"></div><div class="hl"><button id="ano">Cancel</button><button class="p" id="ayes">Approve</button></div></dialog><div id="keys" hidden><details><summary><b>Service keys</b> <span class="tag err" id="kcount" hidden></span></summary>
+<div id="kbad"></div><div id="kform"><p class="mut">Real keys are saved encrypted with your passphrase. Give your agent the placeholder. Restart the proxy after adding a key.</p>
 <p><label>Service<br><input id="kn" placeholder="github"></label></p>
 <p><label>Address (empty for github, gemini, openai, anthropic)<br><input id="ku" size="50" placeholder="https://xxxx.supabase.co"></label></p>
 <p><label>Real key<br><input id="kr" type="password" autocomplete="off"></label></p>
 <p><label>Approver key passphrase<br><input id="kp" type="password" autocomplete="off"></label></p>
 <p><button id="kunlock">Unlock for undo</button> <button class="p" id="kadd">Save key</button></p>
-<pre id="kout" style="white-space:pre-wrap"></pre></details></div><div id="main"><p class="mut">Select a run.</p></div></main>
+<pre id="kout" style="white-space:pre-wrap"></pre></div></details></div><div id="main"><p class="mut">Select a run.</p></div></main>
 <script>
 let sel=null,evSel=null;const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -84,14 +84,15 @@ let canKeys=false;
 async function keyCall(verb){const body=JSON.stringify({name:$("#kn").value.trim(),url:$("#ku").value.trim(),real:$("#kr").value,passphrase:$("#kp").value});$("#kp").value="";if(verb=="add")$("#kr").value="";const out=$("#kout");out.textContent="…";
  try{const d=await api("/api/keys/"+verb,{method:"POST",body});out.textContent=d.placeholder?"Give your agent this placeholder:\n"+d.placeholder:"Unlocked."}catch(e){out.textContent=e.message}}
 $("#kunlock").onclick=()=>keyCall("unlock");$("#kadd").onclick=()=>keyCall("add");
-api("/api/keys").then(k=>{canKeys=k.available}).catch(()=>{});
+async function serviceKeys(){const k=await api("/api/keys"),bad=k.rejected||[];canKeys=k.available;$("#keys").hidden=view!="rules"||!(canKeys||bad.length);$("#kform").hidden=!canKeys;
+ $("#kcount").hidden=!bad.length;$("#kcount").textContent=bad.length+" rejected";$("#kbad").innerHTML=bad.map(x=>`<div class="appr"><b>${esc(x.service)}</b> <span class="tag err">rejected (${esc(x.status)})</span> <span class="mut">since ${esc(new Date(x.since).toLocaleString())}</span><div>${esc(x.advice)}</div></div>`).join("")}
 $("#rulesbtn").onclick=()=>{view="rules";sel=null;shown="";$("#msg").textContent="";refresh()};
 $("#main").addEventListener("click",async ev=>{const b=ev.target.closest(".sw");if(!b)return;const r=R[b.dataset.i];$("#msg").textContent="";
  if(r.state!="off"){try{await setRule("disable",r)}catch(e){fail(e)}return refresh()}
  asking=r;$("#dt").textContent="Switch on: "+r.service+" → "+r.title;$("#dc").textContent=r.when_on;$("#du").textContent=r.undo;$("#dk").textContent=r.call+" · "+r.checked;$("#de").textContent="";$("#pw").value="";$("#dlg").showModal();$("#pw").focus()});
 async function confirmOn(){const pw=$("#pw").value,b=$("#dyes");if(!pw||b.disabled)return;$("#pw").value="";b.disabled=true;try{await setRule("enable",asking,pw);$("#dlg").close();refresh()}catch(e){$("#de").textContent=e.message}b.disabled=false}
 $("#ayes").onclick=approveNow;$("#apw").onkeydown=e=>{if(e.key=="Enter")approveNow()};$("#ano").onclick=()=>$("#adlg").close();$("#dyes").onclick=confirmOn;$("#pw").onkeydown=e=>{if(e.key=="Enter")confirmOn()};$("#dno").onclick=()=>$("#dlg").close();$("#dlg").onclose=()=>{$("#pw").value=""};
-async function main(){$("#keys").hidden=view!="rules"||!canKeys;if(view!="rules")$("#gen").hidden=true;if(view=="rules")return rulesPage();if(!sel)return;const d=await api("/api/runs/"+sel);const bs=d.branches;
+async function main(){if(view!="rules")$("#gen").hidden=true;if(view=="rules")return rulesPage();if(!sel)return;const d=await api("/api/runs/"+sel);const bs=d.branches;
  const all=bs.flatMap((b,l)=>(b.events||[]).map(e=>({e,l,b}))).sort((x,y)=>x.e.timestamp_virtual.localeCompare(y.e.timestamp_virtual)||x.e.seq-y.e.seq);G=all;
  const undone=new Set(all.filter(n=>n.e.kind.startsWith("COMPENSATION")&&!/FAIL/.test(n.e.kind)).map(n=>n.e.compensates_event_id));
  const x=l=>12+l*LANE,y=i=>i*ROW+ROW/2,line=(a,b,c,d,col)=>`<path d="M${a} ${b}C${a} ${d} ${c} ${b} ${c} ${d}" fill="none" stroke="${col}" stroke-width="2"/>`;
@@ -117,8 +118,8 @@ async function show(id){evSel=id;const d=await api("/api/events/"+id),e=d.event,
  <h2>Fork from here</h2><div class="mut">Run in a terminal, then use replay on the new branch.</div><pre style="white-space:pre-wrap;word-break:break-all">${esc(dir)}</pre><button onclick="copy(this)">Copy command</button>`;
  if(plan&&plan.id==id)drawPlan()}
 async function planUndo(q){try{plan={id:evSel,q,r:await api(`/api/rollback/${G.find(n=>n.e.event_id==evSel).b.branch_id}?${q}`)};drawPlan()}catch(e){fail(e)}}
-function drawPlan(){const items=plan.r.items||[];$("#rb").innerHTML=items.length?`<h2>${plan.done?"Result: "+esc(plan.r.status):"Undo plan (nothing changed yet)"}</h2><table>${items.map(i=>`<tr><td>#${i.seq}</td><td class="path">${esc(i.method||"no inverse")} ${esc(i.target||"")}${i.body?`<pre style="white-space:pre-wrap;word-break:break-all">${esc(i.body)}</pre>`:""}</td><td>${esc(i.method?i.status:"cannot be undone")}</td></tr>`).join("")}</table>${plan.done?"":'<button class="d" onclick="applyUndo()">Undo now</button>'}`:'<p class="mut">Nothing to undo here.</p>'}
+function drawPlan(){const items=plan.r.items||[];$("#rb").innerHTML=items.length?`<h2>${plan.done?"Result: "+esc(plan.r.status):"Undo plan (nothing changed yet)"}</h2><table>${items.map(i=>`<tr><td>#${i.seq}</td><td class="path">${esc(i.method||"no inverse")} ${esc(i.target||"")}${i.body?`<pre style="white-space:pre-wrap;word-break:break-all">${esc(i.body)}</pre>`:""}</td><td>${esc(i.method?i.status:"cannot be undone")}${i.status=="FAILED"&&i.detail?`<div class="err" style="white-space:normal">${esc(i.detail)}</div>`:""}</td></tr>`).join("")}</table>${plan.done?"":'<button class="d" onclick="applyUndo()">Undo now</button>'}`:'<p class="mut">Nothing to undo here.</p>'}
 async function applyUndo(){const p=plan;try{p.r=await api(`/api/rollback/${G.find(n=>n.e.event_id==p.id).b.branch_id}?${p.q}`,{method:"POST"});p.done=true}catch(e){return fail(e)}refresh()}
-async function refresh(){await Promise.all([runs(),approvals(),outbox(),main()]).catch(fail)}
+async function refresh(){await Promise.all([runs(),approvals(),outbox(),serviceKeys(),main()]).catch(fail)}
 refresh();setInterval(()=>{if(!document.hidden)refresh()},2500);
 </script></body></html>

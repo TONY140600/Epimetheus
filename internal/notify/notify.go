@@ -46,12 +46,26 @@ func fresh(st *ledger.Store, seen map[string]bool) int {
 	return pending
 }
 
-// Watch announces new pending approvals until the context ends.
-func Watch(ctx context.Context, st *ledger.Store, every time.Duration, send func(string) error) {
+// freshKeys returns the advice for service keys refused since the last look.
+func freshKeys(dir string, seen map[string]bool) (out []string) {
+	for _, k := range ledger.RejectedKeys(dir) {
+		id := k.Service + " " + k.Since.Format(time.RFC3339Nano)
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, ledger.RejectedMessage(dir, k.Service, k.Status))
+		}
+	}
+	return out
+}
+
+// Watch announces new pending approvals with send, and newly refused service keys with tell,
+// until the context ends.
+func Watch(ctx context.Context, st *ledger.Store, every time.Duration, send, tell func(string) error) {
 	if os.Getenv("EPIMETHEUS_NOTIFY") == "0" {
 		return
 	}
-	seen := map[string]bool{}
+	seen, seenKeys := map[string]bool{}, map[string]bool{}
+	freshKeys(st.Dir(), seenKeys) // refused before this watch started: already announced, and in the inspector
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -59,6 +73,11 @@ func Watch(ctx context.Context, st *ledger.Store, every time.Duration, send func
 			if n := fresh(st, seen); n > 0 {
 				fmt.Fprintln(os.Stderr, "epimetheus: "+message(n))
 				_ = send(message(n)) // the line above remains if the system cannot notify
+			}
+		}
+		for _, text := range freshKeys(st.Dir(), seenKeys) {
+			if err := tell(text); err != nil { // no notifications here: the text must not be lost
+				fmt.Fprintln(os.Stderr, "epimetheus: "+text)
 			}
 		}
 		select {
